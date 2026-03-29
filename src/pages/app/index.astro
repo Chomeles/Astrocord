@@ -1,0 +1,44 @@
+---
+import { db } from '../../db';
+import { memberTable, channelTable } from '../../db/schema';
+import { eq, asc } from 'drizzle-orm';
+
+if (!Astro.locals.user) {
+  return Astro.redirect('/login');
+}
+
+// Find user's first server
+const firstMembership = await db
+  .select()
+  .from(memberTable)
+  .where(eq(memberTable.userId, Astro.locals.user.id))
+  .get();
+
+if (firstMembership) {
+  // Find first channel of that server
+  const firstChannel = await db
+    .select()
+    .from(channelTable)
+    .where(eq(channelTable.serverId, firstMembership.serverId))
+    .orderBy(asc(channelTable.position))
+    .get();
+
+  if (firstChannel) {
+    return Astro.redirect(`/app/${firstMembership.serverId}/${firstChannel.id}`);
+  }
+}
+
+// No server? Show empty state
+---
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <title>Astrocord</title>
+  </head>
+  <body style="background: var(--color-bg-primary); color: var(--color-text-primary); display: flex; align-items: center; justify-content: center; height: 100vh; font-family: sans-serif;">
+    <div style="text-align: center;">
+      <h1 style="font-size: 24px; margin-bottom: 8px;">Kein Server gefunden</h1>
+      <p style="color: #949ba4;">Du bist noch keinem Server beigetreten.</p>
+    </div>
+  </body>
+</html>

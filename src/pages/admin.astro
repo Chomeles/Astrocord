@@ -1,0 +1,77 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+import { db } from '../db';
+import { userTable, inviteTable } from '../db/schema';
+import { desc } from 'drizzle-orm';
+import { randomBytes } from 'node:crypto';
+import AdminPanel from '../components/AdminPanel.svelte';
+
+// Protect route
+if (!Astro.locals.user || Astro.locals.user.role !== 'admin') {
+  return Astro.redirect('/');
+}
+
+// Handle POST for generating invites
+if (Astro.request.method === 'POST') {
+  try {
+    const data = await Astro.request.formData();
+    const action = data.get('action');
+
+    if (action === 'generate_invite') {
+      const code = 'ASTRO-' + randomBytes(3).toString('hex').toUpperCase();
+      
+      await db.insert(inviteTable).values({
+        id: crypto.randomUUID(),
+        code,
+        createdBy: Astro.locals.user.id,
+        createdAt: new Date(),
+      }).run();
+    }
+  } catch(e) {
+    console.error('ADMIN ERROR:', e);
+  }
+}
+
+// Load data
+const users = await db.select().from(userTable).orderBy(desc(userTable.createdAt)).all();
+const invites = await db.select().from(inviteTable).orderBy(desc(inviteTable.createdAt)).all();
+
+const totalUsers = users.length;
+const availableInvites = invites.filter(i => !i.isUsed).length;
+
+const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).getTime();
+const activeToday = users.filter(u => u.lastSeen && new Date(u.lastSeen).getTime() > oneDayAgo).length;
+
+const stats = {
+  totalUsers,
+  availableInvites,
+  activeToday
+};
+---
+<AppLayout title="Admin Dashboard">
+  <div style="width: 100%; min-height: 100vh; background: #111214; color: #f2f3f5; font-family: 'Inter', sans-serif; margin: 0; background-image: radial-gradient(circle at top right, rgba(88, 101, 242, 0.05), transparent 400px), radial-gradient(circle at bottom left, rgba(35, 165, 89, 0.03), transparent 400px);">
+    <div style="max-width: 1000px; margin: 0 auto; padding: 48px 24px;">
+      
+      <!-- Header -->
+      <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 48px;">
+        <div>
+          <div style="color: #5865f2; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 8px;">System Steuerung</div>
+          <h1 style="font-size: 32px; font-weight: 800; margin: 0; letter-spacing: -0.02em;">Admin Dashboard</h1>
+        </div>
+        <div style="display: flex; align-items: center; gap: 16px;">
+          <a href="/app" style="font-size: 14px; font-weight: 600; color: #949ba4; text-decoration: none; padding: 8px 16px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1); transition: all 0.2s;" onmouseover="this.style.background='rgba(255,255,255,0.05)'" onmouseout="this.style.background='transparent'">
+            ← Zum Server
+          </a>
+        </div>
+      </div>
+
+      <AdminPanel 
+        client:load 
+        users={users} 
+        invites={invites} 
+        stats={stats} 
+        currUserId={Astro.locals.user.id}
+      />
+    </div>
+  </div>
+</AppLayout>

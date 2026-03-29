@@ -1,0 +1,140 @@
+---
+import AppLayout from '../../../layouts/AppLayout.astro';
+import ServerSidebar from '../../../components/ServerSidebar.svelte';
+import ChannelSidebar from '../../../components/ChannelSidebar.svelte';
+import ChatArea from '../../../components/ChatArea.svelte';
+import VoiceRoom from '../../../components/VoiceRoom.svelte';
+import { db } from '../../../db';
+import { serverTable, channelTable, memberTable, messageTable, userTable, readStatusTable } from '../../../db/schema';
+import { eq, and, asc, sql } from 'drizzle-orm';
+
+// Auth check
+if (!Astro.locals.user) {
+  return Astro.redirect('/login');
+}
+
+const { serverId, channelId } = Astro.params;
+const user = Astro.locals.user;
+
+// Get all servers the user is a member of
+const userMemberships = await db
+  .select({
+    serverId: memberTable.serverId,
+    serverName: serverTable.name,
+    serverIcon: serverTable.iconText,
+  })
+  .from(memberTable)
+  .innerJoin(serverTable, eq(memberTable.serverId, serverTable.id))
+  .where(eq(memberTable.userId, user.id))
+  .all();
+
+const servers = userMemberships.map(m => ({
+  id: m.serverId,
+  name: m.serverName,
+  iconText: m.serverIcon,
+}));
+
+// Get current server
+const currentServer = await db.select().from(serverTable).where(eq(serverTable.id, serverId!)).get();
+if (!currentServer) {
+  return Astro.redirect('/app');
+}
+
+// Get channels for this server with unread status
+const rawChannels = await db
+  .select({
+    id: channelTable.id,
+    name: channelTable.name,
+    type: channelTable.type,
+    position: channelTable.position,
+    lastReadAt: readStatusTable.lastReadAt,
+    // Latest message timestamp in this channel
+    latestMsgAt: sql`(SELECT MAX(created_at) FROM ${messageTable} WHERE channel_id = ${channelTable.id})`
+  })
+  .from(channelTable)
+  .leftJoin(readStatusTable, and(
+    eq(readStatusTable.channelId, channelTable.id),
+    eq(readStatusTable.userId, user.id)
+  ))
+  .where(eq(channelTable.serverId, serverId!))
+  .orderBy(asc(channelTable.position))
+  .all();
+
+const channels = rawChannels.map(c => ({
+  ...c,
+  isUnread: c.type === 'text' && (!c.lastReadAt || (c.latestMsgAt && Number(c.latestMsgAt) > Number(c.lastReadAt)))
+}));
+
+// Get current channel
+const currentChannel = channels.find(c => c.id === channelId);
+if (!currentChannel) {
+  // Redirect to first channel
+  if (channels.length > 0) {
+    return Astro.redirect(`/app/${serverId}/${channels[0].id}`);
+  }
+  return Astro.redirect('/app');
+}
+
+// Get messages for current channel
+const rawMessages = await db
+  .select({
+    id: messageTable.id,
+    content: messageTable.content,
+    authorId: messageTable.authorId,
+    authorName: userTable.username,
+    createdAt: messageTable.createdAt,
+    editedAt: messageTable.editedAt,
+  })
+  .from(messageTable)
+  .innerJoin(userTable, eq(messageTable.authorId, userTable.id))
+  .where(eq(messageTable.channelId, channelId!))
+  .orderBy(asc(messageTable.createdAt))
+  .limit(100)
+  .all();
+
+// Serialize dates
+const messages = rawMessages.map(m => ({
+  ...m,
+  createdAt: m.createdAt instanceof Date ? m.createdAt.toISOString() : new Date(m.createdAt).toISOString(),
+  editedAt: m.editedAt ? (m.editedAt instanceof Date ? m.editedAt.toISOString() : new Date(m.editedAt).toISOString()) : null,
+}));
+---
+<AppLayout 
+  title={`${currentChannel.type === 'text' ? '#' : '🔊'}${currentChannel.name} - ${currentServer.name}`}
+  userId={user.id}
+  channelId={channelId}
+>
+  <ServerSidebar
+    client:load
+    servers={servers}
+    activeServerId={serverId!}
+  />
+  <ChannelSidebar
+    client:load
+    serverName={currentServer.name}
+    serverId={serverId!}
+    channels={channels.map(c => ({ id: c.id, name: c.name, type: c.type, isUnread: c.isUnread as boolean }))}
+    activeChannelId={channelId!}
+    username={user.username}
+    userId={user.id}
+    isOwner={currentServer.ownerId === user.id}
+    isAdmin={user.role === 'admin'}
+  />
+  
+  {currentChannel.type === 'text' ? (
+    <ChatArea
+      client:load
+      channelId={channelId!}
+      channelName={currentChannel.name}
+      initialMessages={messages}
+      currUserId={user.id}
+      userRole={user.role}
+    />
+  ) : (
+    <VoiceRoom
+      client:load
+      channelId={channelId!}
+      channelName={currentChannel.name}
+    />
+  )}
+</AppLayout>

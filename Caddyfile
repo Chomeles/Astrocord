@@ -1,0 +1,50 @@
+{
+    admin off
+}
+
+# Main App (Cloudflare handles HTTPS, Caddy handles 80)
+http://sharko.icu {
+    # Serve static assets from the shared volume
+    handle /_astro/* {
+        root * /srv/client
+        file_server
+    }
+
+    # Proxy everything else to the SSR server
+    handle {
+        reverse_proxy localhost:4321 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+            
+            # Optimize for WebSockets and SSR
+            flush_interval -1
+        }
+    }
+}
+
+# Voice Server (Direct IP / Signalling)
+voice.sharko.icu {
+    tls /etc/letsencrypt/live/voice.sharko.icu/fullchain.pem /etc/letsencrypt/live/voice.sharko.icu/privkey.pem
+
+    # CORS Headers for cross-domain API/WS calls
+    header {
+        Access-Control-Allow-Origin "https://sharko.icu"
+        Access-Control-Allow-Methods "GET, POST, OPTIONS"
+        Access-Control-Allow-Headers "Content-Type, Authorization"
+        Access-Control-Allow-Credentials "true"
+    }
+
+    # Handle OPTIONS preflight
+    @options {
+        method OPTIONS
+    }
+    respond @options 204
+
+    # Proxy to LiveKit Signalling (HTTP/WS)
+    reverse_proxy localhost:7880 {
+        # Critical for WebSocket stability
+        flush_interval -1
+    }
+}

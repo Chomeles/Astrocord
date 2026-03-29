@@ -1,0 +1,155 @@
+---
+import '../styles/global.css';
+import PresenceManager from '../components/PresenceManager.svelte';
+import ToastProvider from '../components/ToastProvider.svelte';
+
+interface Props {
+  title?: string;
+  userId?: string;
+  channelId?: string;
+}
+
+const { title = 'Astrocord', userId, channelId } = Astro.props;
+---
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <title>{title}</title>
+  </head>
+  <body>
+    <!-- Global Notifications -->
+    <ToastProvider client:load />
+
+    <!-- Global Presence Management -->
+    {userId && <PresenceManager client:load userId={userId} channelId={channelId} />}
+
+    <!-- Mobile Header -->
+    <div class="mobile-header">
+      <button id="sidebar-toggle" aria-label="Menü öffnen">☰</button>
+      <span class="mobile-logo">Astrocord</span>
+    </div>
+
+    <!-- Mobile Overlay -->
+    <div id="mobile-overlay" class="mobile-overlay"></div>
+
+    <div id="app-root" style="display: flex; height: 100vh; overflow: hidden;">
+      <slot />
+    </div>
+
+    <script>
+      const toggle = document.getElementById('sidebar-toggle');
+      const root = document.getElementById('app-root');
+      const overlay = document.getElementById('mobile-overlay');
+
+      const toggleMenu = () => {
+        root?.classList.toggle('sidebars-open');
+        overlay?.classList.toggle('visible');
+      };
+
+      const closeMenu = () => {
+        root?.classList.remove('sidebars-open');
+        overlay?.classList.remove('visible');
+      };
+      
+      toggle?.addEventListener('click', toggleMenu);
+      overlay?.addEventListener('click', closeMenu);
+
+      // Close sidebars on navigation (for mobile)
+      window.addEventListener('popstate', closeMenu);
+      
+      // Close on channel link click (for mobile)
+      document.addEventListener('click', (e) => {
+        if ((e.target as HTMLElement).closest('a')) {
+          closeMenu();
+        }
+      });
+    </script>
+
+    <style is:global>
+      .mobile-header {
+        display: none; 
+        height: 48px; 
+        background: var(--color-bg-secondary); 
+        align-items: center; 
+        padding: 0 16px; 
+        border-bottom: 1px solid var(--color-border);
+        position: fixed; 
+        top: 0; 
+        left: 0; 
+        right: 0; 
+        z-index: 100;
+      }
+
+      .mobile-logo {
+        margin-left: 16px; 
+        font-weight: 600;
+        color: var(--color-text-primary);
+      }
+
+      #sidebar-toggle {
+        background: none; 
+        border: none; 
+        font-size: 24px; 
+        color: white; 
+        cursor: pointer; 
+        padding: 0;
+      }
+
+      .mobile-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.6);
+        backdrop-filter: blur(2px);
+        z-index: 900;
+        opacity: 0;
+        transition: opacity 0.3s ease;
+        pointer-events: none;
+      }
+
+      .mobile-overlay.visible {
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      @media (max-width: 768px) {
+        .mobile-header {
+          display: flex !important;
+        }
+        .mobile-overlay {
+          display: block;
+        }
+        #app-root {
+          padding-top: 48px;
+        }
+        /* Hide sidebars by default on mobile */
+        aside, nav {
+          position: fixed !important;
+          top: 0;
+          bottom: 0;
+          z-index: 1000;
+          transform: translateX(-110%);
+          transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        nav {
+          left: 0;
+          width: 72px !important;
+        }
+        aside {
+          left: 72px;
+          width: 240px !important;
+        }
+        #app-root.sidebars-open nav {
+          transform: translateX(0);
+        }
+        #app-root.sidebars-open aside {
+          transform: translateX(0);
+        }
+      }
+    </style>
+  </body>
+</html>

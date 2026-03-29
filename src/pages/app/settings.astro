@@ -1,0 +1,19 @@
+---
+import '../../styles/global.css';
+import UserSettings from '../../components/UserSettings.svelte';
+
+if (!Astro.locals.user) {
+  return Astro.redirect('/login');
+}
+---
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <title>Astrocord - Einstellungen</title>
+  </head>
+  <body style="background: var(--color-bg-primary); display: flex; align-items: center; justify-content: center; min-height: 100vh; font-family: 'Inter', sans-serif;">
+    <UserSettings client:load user={Astro.locals.user} />
+  </body>
+</html>

@@ -1,0 +1,18 @@
+port: 7880
+logging:
+  level: info
+
+rtc:
+  port_range_start: 50000
+  port_range_end: 50100
+  tcp_port: 7881
+  use_external_ip: true
+  turn_servers:
+    - host: "voice.sharko.icu"
+      port: 5349
+      protocol: "tls"
+      secret: 4ad984caa703f3cb7d52350f2de848617b2b3863185f5b04
+    - host: "voice.sharko.icu"
+      port: 3478
+      protocol: "udp"
+      secret: 4ad984caa703f3cb7d52350f2de848617b2b3863185f5b04

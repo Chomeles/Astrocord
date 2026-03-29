@@ -1,0 +1,20 @@
+---
+import '../styles/global.css';
+import SitepassForm from '../components/SitepassForm.svelte';
+
+const expectedPass = import.meta.env.SITE_PASS || process.env.SITE_PASS || '1234-';
+if (Astro.cookies.get('sitepass')?.value === expectedPass) {
+  return Astro.redirect('/');
+}
+---
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <title>Astrocord</title>
+  </head>
+  <body style="background: #313338; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; font-family: 'Inter', sans-serif;">
+    <SitepassForm client:load />
+  </body>
+</html>

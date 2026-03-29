@@ -1,0 +1,73 @@
+services:
+  astrocord:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: astrocord
+    restart: unless-stopped
+    volumes:
+      - ./data:/app/data
+      - ./public/uploads:/app/public/uploads
+      - astro_dist:/app/dist
+    env_file: .env
+    environment:
+      - NODE_ENV=production
+      - HOST=0.0.0.0
+      - PORT=4321
+    network_mode: host
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4321/sitepass"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  livekit:
+    image: livekit/livekit-server:latest
+    container_name: livekit
+    restart: unless-stopped
+    command: --config /livekit.yaml --node-ip ${PUBLIC_IP}
+    environment:
+      - "LIVEKIT_KEYS=${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
+    volumes:
+      - ./livekit.yaml:/livekit.yaml
+    network_mode: host
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:7880/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  redis:
+    image: redis:alpine
+    container_name: redis
+    restart: unless-stopped
+    command: redis-server --save 60 1 --loglevel warning
+    network_mode: host
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  coturn:
+    image: coturn/coturn:latest
+    container_name: coturn
+    restart: unless-stopped
+    volumes:
+      - ./turnserver.conf:/etc/coturn/turnserver.conf:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+    network_mode: host
+
+  caddy:
+    image: caddy:latest
+    container_name: caddy-voice
+    restart: unless-stopped
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - astro_dist:/srv:ro
+    network_mode: host
+
+volumes:
+  astro_dist:

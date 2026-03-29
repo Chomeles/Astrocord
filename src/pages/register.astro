@@ -1,0 +1,95 @@
+---
+import '../styles/global.css';
+import { lucia } from '../core/auth/lucia';
+import { db } from '../db';
+import { userTable, inviteTable, memberTable, serverTable } from '../db/schema';
+import { eq, and } from 'drizzle-orm';
+import { Argon2id } from 'oslo/password';
+import { randomUUID } from 'node:crypto';
+import RegisterForm from '../components/RegisterForm.svelte';
+
+if (Astro.locals.user) {
+  return Astro.redirect('/');
+}
+
+let error = '';
+
+if (Astro.request.method === 'POST') {
+  try {
+    const data = await Astro.request.formData();
+    const username = data.get('username');
+    const password = data.get('password');
+    const inviteCode = data.get('inviteCode');
+
+    if (
+        typeof username !== 'string' || 
+        typeof password !== 'string' || 
+        typeof inviteCode !== 'string' ||
+        username.length < 3 || 
+        password.length < 6
+    ) {
+      error = 'Ungültige Eingaben. Benutzername mind. 3, Passwort mind. 6 Zeichen.';
+    } else {
+      const existingUser = await db.select().from(userTable).where(eq(userTable.username, username)).get();
+      if (existingUser) {
+        error = 'Benutzername ist bereits vergeben.';
+      } else {
+        const invite = await db.select().from(inviteTable).where(
+          and(eq(inviteTable.code, inviteCode), eq(inviteTable.isUsed, false))
+        ).get();
+        
+        if (!invite) {
+          error = 'Ungültiger oder bereits benutzter Invite Code.';
+        } else {
+          const hashedPassword = await new Argon2id().hash(password);
+          const userId = randomUUID();
+
+          await db.insert(userTable).values({
+            id: userId,
+            username,
+            passwordHash: hashedPassword,
+            role: 'user',
+            createdAt: new Date(),
+          }).run();
+
+          await db.update(inviteTable)
+            .set({ isUsed: true, usedBy: userId })
+            .where(eq(inviteTable.id, invite.id))
+            .run();
+
+          // Auto-join all existing servers
+          const allServers = await db.select().from(serverTable).all();
+          for (const server of allServers) {
+            await db.insert(memberTable).values({
+              id: randomUUID(),
+              serverId: server.id,
+              userId,
+              role: 'member',
+              joinedAt: new Date(),
+            }).run();
+          }
+
+          const session = await lucia.createSession(userId, {});
+          const sessionCookie = lucia.createSessionCookie(session.id);
+          Astro.cookies.set(sessionCookie.name, sessionCookie.value, sessionCookie.attributes);
+          return Astro.redirect('/');
+        }
+      }
+    }
+  } catch (e) {
+    console.error('REGISTER ERROR:', e);
+    error = 'Ein Fehler ist aufgetreten.';
+  }
+}
+---
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <title>Astrocord - Registrieren</title>
+  </head>
+  <body style="background: #313338; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; font-family: 'Inter', sans-serif;">
+    <RegisterForm client:load error={error} />
+  </body>
+</html>

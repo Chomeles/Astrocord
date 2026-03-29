@@ -1,0 +1,11 @@
+---
+import '../styles/global.css';
+
+// If logged in, go to app
+if (Astro.locals.user) {
+  return Astro.redirect('/app');
+}
+
+// Not logged in? Go to login
+return Astro.redirect('/login');
+---
